@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signal Lab — AM Modulation &amp; Demodulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d12;
+    --panel:#10151c;
+    --panel-alt:#141b24;
+    --border:#212b36;
+    --border-soft:#1a222c;
+    --text:#d7e1ea;
+    --text-dim:#7c8ca0;
+    --text-faint:#4d5c6e;
+
+    --c-message:#56d9e8;
+    --c-am:#ffb454;
+    --c-noisy:#ff7a85;
+    --c-ai:#b296ff;
+    --c-recovered:#7fe0b0;
+
+    --font-display:'Space Grotesk', 'Inter', sans-serif;
+    --font-body:'Inter', system-ui, sans-serif;
+    --font-mono:'IBM Plex Mono', ui-monospace, monospace;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(86,217,232,0.06), transparent 60%),
+      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(255,180,84,0.05), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    min-height:100vh;
+    padding:28px 28px 60px;
+  }
+
+  .wrap{max-width:1320px;margin:0 auto;}
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:24px;
+    margin-bottom:28px;
+    padding-bottom:20px;
+    border-bottom:1px solid var(--border-soft);
+    flex-wrap:wrap;
+  }
+  header .title-block h1{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:28px;
+    letter-spacing:-0.01em;
+    margin:0 0 6px;
+    color:#eef3f8;
+  }
+  header .title-block p{
+    margin:0;
+    color:var(--text-dim);
+    font-size:14px;
+    max-width:52ch;
+    line-height:1.5;
+  }
+  .status-pill{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text-dim);
+    background:var(--panel);
+    border:1px solid var(--border);
+    padding:8px 14px;
+    border-radius:3px;
+    white-space:nowrap;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--c-recovered);box-shadow:0 0 8px var(--c-recovered);}
+  .dot.paused{background:var(--text-faint);box-shadow:none;}
+
+  /* ---------- Layout ---------- */
+  .layout{
+    display:grid;
+    grid-template-columns:230px 1fr;
+    gap:22px;
+    align-items:start;
+  }
+
+  /* ---------- Pipeline (block diagram) ---------- */
+  .pipeline{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:18px 14px 22px;
+    position:sticky;
+    top:22px;
+  }
+  .pipeline h2{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.06em;
+    color:var(--text-faint);
+    margin:0 0 16px;
+    padding-left:2px;
+  }
+  .block{
+    position:relative;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    width:100%;
+    text-align:left;
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    border-radius:3px;
+    padding:10px 12px;
+    cursor:pointer;
+    font-family:var(--font-body);
+    font-size:12.5px;
+    transition:border-color .15s ease, color .15s ease, background .15s ease;
+  }
+  .block .num{
+    font-family:var(--font-mono);
+    font-size:10px;
+    color:var(--text-faint);
+    min-width:16px;
+  }
+  .block .swatch{
+    width:8px;height:8px;border-radius:50%;flex-shrink:0;
+    background:var(--stage-color, var(--text-faint));
+    opacity:.5;
+  }
+  .block strong{font-weight:600;color:inherit;display:block;font-size:12.5px;}
+  .block:hover{border-color:#2a3644;color:var(--text);}
+  .block.active{
+    background:rgba(255,180,84,0.06);
+    border-color:var(--stage-color);
+    color:#eef3f8;
+  }
+  .block.active .swatch{opacity:1;box-shadow:0 0 8px 1px var(--stage-color);}
+  .block.live-pulse::after{
+    content:'';
+    position:absolute;
+    right:10px; top:50%;
+    width:5px;height:5px;border-radius:50%;
+    background:var(--stage-color);
+    transform:translateY(-50%);
+    animation:pulseGlow 1.4s ease-in-out infinite;
+  }
+  @keyframes pulseGlow{
+    0%,100%{opacity:.25; box-shadow:0 0 0 0 rgba(255,255,255,0);}
+    50%{opacity:1; box-shadow:0 0 6px 1px var(--stage-color);}
+  }
+  .connector{
+    height:20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .connector svg{display:block;}
+  .connector .arrow-line{stroke:var(--border);stroke-width:1.5;}
+  .connector.animated .arrow-line{stroke:var(--stage-color, var(--border));}
+  .connector .arrow-head{fill:var(--border);}
+  .connector.animated .arrow-head{fill:var(--stage-color, var(--border));}
+
+  /* ---------- Right column ---------- */
+  .right-col{display:flex;flex-direction:column;gap:18px;min-width:0;}
+
+  .scope-panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:18px 20px 14px;
+  }
+  .scope-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:16px;
+    margin-bottom:10px;
+    flex-wrap:wrap;
+  }
+  .scope-head h3{
+    font-family:var(--font-display);
+    font-size:17px;
+    font-weight:600;
+    margin:0 0 4px;
+    color:#eef3f8;
+  }
+  .scope-head p{margin:0;font-size:12.5px;color:var(--text-dim);max-width:60ch;line-height:1.5;}
+  .scope-meta{
+    display:flex;
+    gap:18px;
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--text-dim);
+    flex-shrink:0;
+  }
+  .scope-meta div{text-align:right;}
+  .scope-meta span{display:block;color:var(--text-faint);font-size:9.5px;letter-spacing:.05em;margin-bottom:2px;}
+  canvas{display:block;width:100%;border-radius:3px;}
+  #mainScope{height:260px;background:#080a0e;border:1px solid var(--border-soft);}
+
+  /* ---------- Mini stacked scopes ---------- */
+  .mini-grid{
+    display:grid;
+    grid-template-columns:repeat(3, 1fr);
+    gap:12px;
+    margin-top:14px;
+  }
+  .mini-card{
+    background:#080a0e;
+    border:1px solid var(--border-soft);
+    border-radius:3px;
+    padding:8px 10px 6px;
+    cursor:pointer;
+    transition:border-color .15s ease;
+  }
+  .mini-card:hover{border-color:#2a3644;}
+  .mini-card.active{border-color:var(--stage-color);}
+  .mini-card .mini-label{
+    font-family:var(--font-mono);
+    font-size:9.5px;
+    color:var(--text-faint);
+    display:flex;
+    align-items:center;
+    gap:6px;
+    margin-bottom:4px;
+  }
+  .mini-card canvas{height:52px;}
+
+  /* ---------- Controls ---------- */
+  .controls{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:18px 20px 20px;
+  }
+  .controls h3{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.06em;
+    color:var(--text-faint);
+    margin:0 0 16px;
+  }
+  .controls-grid{
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
+    gap:20px 26px;
+  }
+  .field label{
+    display:flex;
+    justify-content:space-between;
+    font-size:12px;
+    color:var(--text-dim);
+    margin-bottom:8px;
+  }
+  .field label b{
+    font-family:var(--font-mono);
+    font-weight:500;
+    color:var(--text);
+  }
+  input[type=range]{
+    -webkit-appearance:none;
+    width:100%;
+    height:3px;
+    border-radius:2px;
+    background:var(--border);
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px;height:13px;
+    border-radius:50%;
+    background:#eef3f8;
+    border:2px solid var(--bg);
+    cursor:pointer;
+    margin-top:-5px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;
+    background:#eef3f8;border:2px solid var(--bg);cursor:pointer;
+  }
+
+  .actions-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-top:22px;
+    padding-top:18px;
+    border-top:1px solid var(--border-soft);
+    flex-wrap:wrap;
+  }
+  button.btn{
+    font-family:var(--font-body);
+    font-size:13px;
+    font-weight:500;
+    color:var(--text);
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:3px;
+    padding:9px 16px;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  button.btn:hover{border-color:#2a3644;background:#171f29;}
+  button.btn.primary{
+    background:rgba(127,224,176,0.08);
+    border-color:rgba(127,224,176,0.35);
+    color:#c8f3dd;
+  }
+  button.btn.primary:hover{background:rgba(127,224,176,0.14);}
+
+  .toggle-wrap{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-left:auto;
+    font-size:12.5px;
+    color:var(--text-dim);
+  }
+  .toggle{
+    width:38px;height:20px;border-radius:20px;
+    background:var(--border);
+    position:relative;
+    cursor:pointer;
+    transition:background .15s ease;
+    flex-shrink:0;
+  }
+  .toggle::after{
+    content:'';
+    position:absolute;
+    top:2px;left:2px;
+    width:16px;height:16px;border-radius:50%;
+    background:var(--text-dim);
+    transition:transform .15s ease, background .15s ease;
+  }
+  .toggle.on{background:rgba(178,150,255,0.25);}
+  .toggle.on::after{transform:translateX(18px);background:var(--c-ai);}
+
+  /* ---------- Metrics ---------- */
+  .metrics{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:14px;
+    margin-top:18px;
+  }
+  .metric{
+    background:var(--panel-alt);
+    border:1px solid var(--border);
+    border-radius:3px;
+    padding:12px 14px;
+  }
+  .metric .m-label{
+    font-family:var(--font-mono);
+    font-size:9.5px;
+    letter-spacing:.05em;
+    color:var(--text-faint);
+    margin-bottom:8px;
+    display:flex;
+    justify-content:space-between;
+  }
+  .metric .m-value{
+    font-family:var(--font-mono);
+    font-size:19px;
+    font-weight:600;
+    color:#eef3f8;
+  }
+  .metric .m-sub{font-size:11px;color:var(--text-dim);margin-top:3px;}
+  .bar-track{height:4px;background:var(--border);border-radius:2px;margin-top:8px;overflow:hidden;}
+  .bar-fill{height:100%;border-radius:2px;transition:width .25s ease, background .25s ease;}
+
+  @media (max-width:880px){
+    .layout{grid-template-columns:1fr;}
+    .pipeline{position:static;}
+    .pipeline-inner{display:flex;overflow-x:auto;gap:10px;padding-bottom:4px;}
+    .connector{display:none;}
+    .controls-grid{grid-template-columns:repeat(2,1fr);}
+    .mini-grid{grid-template-columns:repeat(2,1fr);}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="title-block">
+      <h1>Signal Lab</h1>
+      <p>An amplitude-modulation chain, end to end — a message signal is modulated onto a carrier, corrupted with channel noise, cleaned by an adaptive filter, then demodulated back into the recovered signal.</p>
+    </div>
+    <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">Running · Track A</span></div>
+  </header>
+
+  <div class="layout">
+
+    <!-- ===================== PIPELINE / BLOCK DIAGRAM ===================== -->
+    <div class="pipeline">
+      <h2>TRACK A — SIGNAL CHAIN</h2>
+      <div class="pipeline-inner" id="pipelineInner">
+        <!-- blocks injected by JS -->
+      </div>
+    </div>
+
+    <!-- ===================== RIGHT COLUMN ===================== -->
+    <div class="right-col">
+
+      <div class="scope-panel">
+        <div class="scope-head">
+          <div>
+            <h3 id="stageTitle">Message Signal</h3>
+            <p id="stageDesc">The baseband information waveform, before anything is done to it.</p>
+          </div>
+          <div class="scope-meta">
+            <div><span>AMPLITUDE</span><span id="metaAmp">±1.00</span></div>
+            <div><span>WINDOW</span><span id="metaWindow">2 cycles</span></div>
+          </div>
+        </div>
+        <canvas id="mainScope"></canvas>
+
+        <div class="mini-grid" id="miniGrid"><!-- mini scopes injected by JS --></div>
+      </div>
+
+      <div class="controls">
+        <h3>PARAMETERS</h3>
+        <div class="controls-grid">
+          <div class="field">
+            <label>Message frequency <b id="vFm">3.0 Hz</b></label>
+            <input type="range" id="fm" min="1" max="8" step="0.1" value="3">
+          </div>
+          <div class="field">
+            <label>Message amplitude <b id="vAm">1.00</b></label>
+            <input type="range" id="Am" min="0.3" max="1" step="0.01" value="1">
+          </div>
+          <div class="field">
+            <label>Carrier frequency <b id="vFc">40 Hz</b></label>
+            <input type="range" id="fc" min="18" max="70" step="1" value="40">
+          </div>
+          <div class="field">
+            <label>Modulation index <b id="vMu">0.70</b></label>
+            <input type="range" id="mu" min="0.1" max="1.2" step="0.01" value="0.7">
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label>Channel noise <b id="vNoise">0.15</b></label>
+            <input type="range" id="noise" min="0" max="0.6" step="0.01" value="0.15">
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label>Scroll speed <b id="vSpeed">1.0×</b></label>
+            <input type="range" id="speed" min="0" max="2.5" step="0.1" value="1">
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button class="btn primary" id="playBtn">Pause</button>
+          <button class="btn" id="resetBtn">Reset parameters</button>
+          <div class="toggle-wrap">
+            AI noise detection &amp; filtering
+            <div class="toggle on" id="aiToggle"></div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <div class="m-label"><span>CHANNEL SNR</span><span id="snrTag">—</span></div>
+            <div class="m-value" id="snrValue">— dB</div>
+            <div class="bar-track"><div class="bar-fill" id="snrBar" style="background:var(--c-noisy);"></div></div>
+          </div>
+          <div class="metric">
+            <div class="m-label"><span>AI · DETECTED NOISE</span><span id="aiTag">ACTIVE</span></div>
+            <div class="m-value" id="aiValue">—%</div>
+            <div class="bar-track"><div class="bar-fill" id="aiBar" style="background:var(--c-ai);"></div></div>
+          </div>
+          <div class="metric">
+            <div class="m-label"><span>RECOVERY FIDELITY</span><span id="fidTag">—</span></div>
+            <div class="m-value" id="fidValue">—%</div>
+            <div class="bar-track"><div class="bar-fill" id="fidBar" style="background:var(--c-recovered);"></div></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============================================================
+     STAGE DEFINITIONS  (mirrors the block diagram)
+  ============================================================ */
+  const STAGES = [
+    { key:'message',   num:'01', label:'Message Signal',    color:'var(--c-message)',
+      title:'Message Signal',
+      desc:'The baseband information waveform, before anything is done to it.' },
+    { key:'am',         num:'02', label:'AM Modulation',     color:'var(--c-am)',
+      title:'AM Modulation',
+      desc:'The message rides on a much faster carrier as variation in the carrier\u2019s amplitude — the classic AM envelope.' },
+    { key:'noisy',      num:'03', label:'Add Noise',         color:'var(--c-noisy)',
+      title:'Add Noise',
+      desc:'A simulated channel corrupts the modulated carrier with broadband interference.' },
+    { key:'ai',         num:'04', label:'AI Noise Detection', color:'var(--c-ai)',
+      title:'AI Noise Detection',
+      desc:'An adaptive filter estimates how much noise is present and smooths it out before demodulation.' },
+    { key:'demod',      num:'05', label:'Demodulation',      color:'var(--c-am)',
+      title:'Demodulation',
+      desc:'Envelope detection: rectify the cleaned carrier, then low-pass it to trace the amplitude envelope.' },
+    { key:'recovered',  num:'06', label:'Recovered Signal',  color:'var(--c-recovered)',
+      title:'Recovered Signal',
+      desc:'The demodulated envelope, re-centered and rescaled — compare its shape back to the original message.' },
+  ];
+
+  let selected = 'am'; // default focus: the most characteristic stage
+
+  /* ============================================================
+     BUILD PIPELINE DOM
+  ============================================================ */
+  const pipelineInner = document.getElementById('pipelineInner');
+  function arrowSVG(){
+    return `<svg width="16" height="20" viewBox="0 0 16 20">
+      <line class="arrow-line" x1="8" y1="0" x2="8" y2="13"/>
+      <polygon class="arrow-head" points="8,20 3,11 13,11"/>
+    </svg>`;
+  }
+  STAGES.forEach((s,i)=>{
+    const block = document.createElement('div');
+    block.className = 'block';
+    block.dataset.key = s.key;
+    block.style.setProperty('--stage-color', s.color);
+    block.innerHTML = `<span class="num">${s.num}</span><span class="swatch"></span><strong>${s.label}</strong>`;
+    block.addEventListener('click', ()=>selectStage(s.key));
+    pipelineInner.appendChild(block);
+    if(i < STAGES.length-1){
+      const conn = document.createElement('div');
+      conn.className = 'connector';
+      conn.dataset.after = s.key;
+      conn.innerHTML = arrowSVG();
+      pipelineInner.appendChild(conn);
+    }
+  });
+
+  /* ============================================================
+     BUILD MINI SCOPE GRID
+  ============================================================ */
+  const miniGrid = document.getElementById('miniGrid');
+  const miniCanvases = {};
+  STAGES.forEach(s=>{
+    const card = document.createElement('div');
+    card.className = 'mini-card';
+    card.dataset.key = s.key;
+    card.innerHTML = `<div class="mini-label"><span class="swatch" style="width:6px;height:6px;border-radius:50%;background:${s.color};display:inline-block;"></span>${s.label}</div><canvas></canvas>`;
+    card.addEventListener('click', ()=>selectStage(s.key));
+    miniGrid.appendChild(card);
+    miniCanvases[s.key] = card.querySelector('canvas');
+  });
+
+  function selectStage(key){
+    selected = key;
+    document.querySelectorAll('.block').forEach(b=>b.classList.toggle('active', b.dataset.key===key));
+    document.querySelectorAll('.mini-card').forEach(c=>c.classList.toggle('active', c.dataset.key===key));
+    const s = STAGES.find(x=>x.key===key);
+    document.getElementById('stageTitle').textContent = s.title;
+    document.getElementById('stageDesc').textContent = s.desc;
+  }
+  selectStage(selected);
+
+  /* ============================================================
+     CONTROLS
+  ============================================================ */
+  const els = {
+    fm: document.getElementById('fm'), vFm: document.getElementById('vFm'),
+    Am: document.getElementById('Am'), vAm: document.getElementById('vAm'),
+    fc: document.getElementById('fc'), vFc: document.getElementById('vFc'),
+    mu: document.getElementById('mu'), vMu: document.getElementById('vMu'),
+    noise: document.getElementById('noise'), vNoise: document.getElementById('vNoise'),
+    speed: document.getElementById('speed'), vSpeed: document.getElementById('vSpeed'),
+  };
+  const params = { fm:3, Am:1, fc:40, mu:0.7, noise:0.15, speed:1 };
+  const DEFAULTS = {...params};
+
+  function syncUI(){
+    els.fm.value = params.fm;      els.vFm.textContent = params.fm.toFixed(1)+' Hz';
+    els.Am.value = params.Am;      els.vAm.textContent = params.Am.toFixed(2);
+    els.fc.value = params.fc;      els.vFc.textContent = Math.round(params.fc)+' Hz';
+    els.mu.value = params.mu;      els.vMu.textContent = params.mu.toFixed(2);
+    els.noise.value = params.noise; els.vNoise.textContent = params.noise.toFixed(2);
+    els.speed.value = params.speed; els.vSpeed.textContent = params.speed.toFixed(1)+'×';
+  }
+  syncUI();
+
+  els.fm.addEventListener('input', e=>{params.fm=+e.target.value; els.vFm.textContent=params.fm.toFixed(1)+' Hz';});
+  els.Am.addEventListener('input', e=>{params.Am=+e.target.value; els.vAm.textContent=params.Am.toFixed(2);});
+  els.fc.addEventListener('input', e=>{params.fc=+e.target.value; els.vFc.textContent=Math.round(params.fc)+' Hz';});
+  els.mu.addEventListener('input', e=>{params.mu=+e.target.value; els.vMu.textContent=params.mu.toFixed(2);});
+  els.noise.addEventListener('input', e=>{params.noise=+e.target.value; els.vNoise.textContent=params.noise.toFixed(2);});
+  els.speed.addEventListener('input', e=>{params.speed=+e.target.value; els.vSpeed.textContent=params.speed.toFixed(1)+'×';});
+
+  let aiOn = true;
+  const aiToggle = document.getElementById('aiToggle');
+  aiToggle.addEventListener('click', ()=>{
+    aiOn = !aiOn;
+    aiToggle.classList.toggle('on', aiOn);
+    document.getElementById('aiTag').textContent = aiOn ? 'ACTIVE' : 'BYPASSED';
+  });
+
+  let playing = true;
+  const playBtn = document.getElementById('playBtn');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  playBtn.addEventListener('click', ()=>{
+    playing = !playing;
+    playBtn.textContent = playing ? 'Pause' : 'Resume';
+    statusDot.classList.toggle('paused', !playing);
+    statusText.textContent = playing ? 'Running · Track A' : 'Paused · Track A';
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    Object.assign(params, DEFAULTS);
+    syncUI();
+  });
+
+  /* ============================================================
+     SIGNAL MATH
+  ============================================================ */
+  const N = 640;         // visible samples
+  const MARGIN = 90;      // extra samples each side for filter edge handling
+  const TOTAL = N + 2*MARGIN;
+
+  function noiseAt(t, level){
+    if(level<=0) return 0;
+    return level * (
+      0.5*Math.sin(37.3*t + 1.3) +
+      0.3*Math.sin(91.1*t + 4.1) +
+      0.2*Math.sin(155.3*t + 2.7) +
+      0.15*Math.sin(233.0*t + 0.6)
+    );
+  }
+
+  function movingAverage(arr, w){
+    if(w<=1) return arr.slice();
+    const half = Math.floor(w/2);
+    const out = new Array(arr.length);
+    let sum = 0, count = 0;
+    // simple O(n*w) is fine at this size
+    for(let i=0;i<arr.length;i++){
+      let s=0,c=0;
+      const lo = Math.max(0,i-half), hi = Math.min(arr.length-1,i+half);
+      for(let j=lo;j<=hi;j++){ s+=arr[j]; c++; }
+      out[i] = s/c;
+    }
+    return out;
+  }
+
+  function correlation(a,b){
+    const n = a.length;
+    let ma=0, mb=0;
+    for(let i=0;i<n;i++){ma+=a[i];mb+=b[i];}
+    ma/=n; mb/=n;
+    let num=0, da=0, db=0;
+    for(let i=0;i<n;i++){
+      const xa=a[i]-ma, xb=b[i]-mb;
+      num += xa*xb; da += xa*xa; db += xb*xb;
+    }
+    if(da===0||db===0) return 0;
+    return num/Math.sqrt(da*db);
+  }
+
+  let offset = 0;
+  let lastTime = null;
+
+  function computeAll(){
+    const {fm, Am, fc, mu, noise} = params;
+    const periods = 2; // message periods visible
+    const window = periods / fm;
+    const dt = window / N;
+
+    const tArr = new Array(TOTAL);
+    const message = new Array(TOTAL);
+    const carrier = new Array(TOTAL);
+    const am = new Array(TOTAL);
+    const noisy = new Array(TOTAL);
+    const trueNoise = new Array(TOTAL);
+
+    for(let i=0;i<TOTAL;i++){
+      const t = offset + (i-MARGIN)*dt;
+      tArr[i]=t;
+      const m = Am*Math.sin(2*Math.PI*fm*t);
+      const c = Math.cos(2*Math.PI*fc*t);
+      const a = (1 + mu*(m/Am)) * c;
+      const n = noiseAt(t, noise);
+      message[i]=m; carrier[i]=c; am[i]=a; trueNoise[i]=n; noisy[i]=a+n;
+    }
+
+    // AI stage: adaptive smoothing window based on noise level
+    const denoiseWindow = aiOn ? Math.max(1, Math.round(1 + noise*22)) : 1;
+    const cleaned = aiOn ? movingAverage(noisy, denoiseWindow) : noisy.slice();
+
+    // Demodulation: rectify + low-pass (envelope detector)
+    const samplesPerCarrierPeriod = (N*fm)/(2*fc) || 4;
+    let envWindow = Math.round(samplesPerCarrierPeriod*1.3);
+    envWindow = Math.max(4, Math.min(60, envWindow));
+    const rectified = cleaned.map(Math.abs);
+    const envelope = movingAverage(rectified, envWindow);
+
+    // crop to visible N (drop margins)
+    const crop = arr => arr.slice(MARGIN, MARGIN+N);
+    const cMessage = crop(message);
+    const cAM = crop(am);
+    const cNoisy = crop(noisy);
+    const cCleaned = crop(cleaned);
+    const cEnvelope = crop(envelope);
+
+    // rescale envelope -> recovered, matched to message's own range for a fair shape comparison
+    let lo=Infinity, hi=-Infinity;
+    for(const v of cEnvelope){ if(v<lo)lo=v; if(v>hi)hi=v; }
+    const span = (hi-lo)||1;
+    const mLo = Math.min(...cMessage), mHi = Math.max(...cMessage);
+    const mSpan = (mHi-mLo)||1;
+    const cRecovered = cEnvelope.map(v => ((v-lo)/span)*mSpan + mLo);
+
+    // metrics
+    const noiseRMS = Math.sqrt(crop(trueNoise).reduce((s,v)=>s+v*v,0)/N);
+    const sigRMS = Math.sqrt(cAM.reduce((s,v)=>s+v*v,0)/N) || 1e-6;
+    const snrDb = noiseRMS>0 ? 20*Math.log10(sigRMS/noiseRMS) : 60;
+    const detectedNoisePct = Math.min(100, (noise/0.6)*100);
+    const fidelity = Math.max(0, correlation(cMessage, cRecovered));
+
+    return {
+      t:crop(tArr), message:cMessage, am:cAM, noisy:cNoisy, ai:cCleaned,
+      demod:cEnvelope, recovered:cRecovered,
+      snrDb, detectedNoisePct, fidelity
+    };
+  }
+
+  /* ============================================================
+     CANVAS DRAWING
+  ============================================================ */
+  function fitCanvas(canvas){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const h = rect.height || canvas.clientHeight;
+    const w = rect.width || canvas.clientWidth;
+    if(canvas._w!==w || canvas._h!==h || canvas._dpr!==dpr){
+      canvas.width = Math.max(1,Math.round(w*dpr));
+      canvas.height = Math.max(1,Math.round(h*dpr));
+      canvas._w=w; canvas._h=h; canvas._dpr=dpr;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx, w, h};
+  }
+
+  function drawGrid(ctx, w, h, rows, cols){
+    ctx.strokeStyle = '#151d27';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let i=0;i<=cols;i++){
+      const x = Math.round((w/cols)*i)+0.5;
+      ctx.moveTo(x,0); ctx.lineTo(x,h);
+    }
+    for(let i=0;i<=rows;i++){
+      const y = Math.round((h/rows)*i)+0.5;
+      ctx.moveTo(0,y); ctx.lineTo(w,y);
+    }
+    ctx.stroke();
+    // center line
+    ctx.strokeStyle = '#1f2a36';
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(h/2)+0.5); ctx.lineTo(w, Math.round(h/2)+0.5);
+    ctx.stroke();
+  }
+
+  function drawTrace(ctx, w, h, data, color, range, glow){
+    const [lo,hi] = range;
+    const span = (hi-lo)||1;
+    ctx.beginPath();
+    ctx.lineWidth = glow ? 2 : 1.4;
+    ctx.strokeStyle = color;
+    if(glow){
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+    } else {
+      ctx.shadowBlur = 0;
+    }
+    const n = data.length;
+    for(let i=0;i<n;i++){
+      const x = (i/(n-1))*w;
+      const norm = (data[i]-lo)/span; // 0..1
+      const y = h - norm*h*0.86 - h*0.07;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  function renderScope(canvas, data, color, opts){
+    const {ctx,w,h} = fitCanvas(canvas);
+    ctx.clearRect(0,0,w,h);
+    if(opts.grid) drawGrid(ctx,w,h, opts.rows||4, opts.cols||8);
+    const lo = Math.min(...data), hi = Math.max(...data);
+    const pad = Math.max(0.15, (hi-lo)*0.15);
+    drawTrace(ctx,w,h,data,color,[lo-pad,hi+pad], opts.glow);
+  }
+
+  const mainCanvas = document.getElementById('mainScope');
+  const stageColorVar = key => STAGES.find(s=>s.key===key).color;
+
+  function resolveColor(varStr){
+    // resolve CSS var() to actual color value
+    const tmp = document.createElement('span');
+    tmp.style.color = varStr;
+    document.body.appendChild(tmp);
+    const c = getComputedStyle(tmp).color;
+    document.body.removeChild(tmp);
+    return c;
+  }
+  const colorCache = {};
+  STAGES.forEach(s=>{ colorCache[s.key] = resolveColor(s.color); });
+
+  function currentData(result, key){
+    switch(key){
+      case 'message': return result.message;
+      case 'am': return result.am;
+      case 'noisy': return result.noisy;
+      case 'ai': return result.ai;
+      case 'demod': return result.demod;
+      case 'recovered': return result.recovered;
+    }
+  }
+
+  function render(result){
+    // main scope
+    renderScope(mainCanvas, currentData(result, selected), colorCache[selected], {grid:true, rows:4, cols:10, glow:true});
+
+    // mini scopes
+    STAGES.forEach(s=>{
+      renderScope(miniCanvases[s.key], currentData(result, s.key), colorCache[s.key], {grid:true, rows:2, cols:6, glow:false});
+    });
+
+    // pipeline "live" pulse cycles through stages
+    const cycleKey = STAGES[Math.floor(offset*1.2) % STAGES.length].key;
+    document.querySelectorAll('.connector').forEach(c=>{
+      c.classList.toggle('animated', c.dataset.after===cycleKey);
+      c.style.setProperty('--stage-color', colorCache[cycleKey]);
+    });
+
+    // metrics
+    document.getElementById('metaAmp').textContent = '±'+params.Am.toFixed(2);
+    document.getElementById('snrValue').textContent = (isFinite(result.snrDb)?result.snrDb.toFixed(1):'∞')+' dB';
+    const snrPct = Math.max(0, Math.min(100, (result.snrDb+5)/35*100));
+    document.getElementById('snrBar').style.width = snrPct+'%';
+    document.getElementById('snrTag').textContent = result.snrDb>18 ? 'CLEAN' : result.snrDb>8 ? 'MODERATE' : 'NOISY';
+
+    document.getElementById('aiValue').textContent = result.detectedNoisePct.toFixed(0)+'%';
+    document.getElementById('aiBar').style.width = result.detectedNoisePct+'%';
+
+    const fidPct = result.fidelity*100;
+    document.getElementById('fidValue').textContent = fidPct.toFixed(0)+'%';
+    document.getElementById('fidBar').style.width = fidPct+'%';
+    document.getElementById('fidBar').style.background = fidPct>85 ? 'var(--c-recovered)' : fidPct>60 ? 'var(--c-am)' : 'var(--c-noisy)';
+    document.getElementById('fidTag').textContent = fidPct>85 ? 'HIGH' : fidPct>60 ? 'DEGRADED' : 'LOW';
+  }
+
+  /* ============================================================
+     MAIN LOOP
+  ============================================================ */
+  function frame(now){
+    if(lastTime===null) lastTime = now;
+    const dt = Math.min(0.05, (now-lastTime)/1000);
+    lastTime = now;
+    if(playing){
+      offset += dt * params.speed * 1.0;
+    }
+    const result = computeAll();
+    render(result);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  window.addEventListener('resize', ()=>{
+    mainCanvas._w = null; // force refit
+  });
+
+})();
+</script>
+</body>
+</html>
